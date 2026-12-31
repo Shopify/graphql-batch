@@ -70,6 +70,8 @@ module GraphQL::Batch
 
       check_for_broken_promises(load_keys)
     rescue => err
+      raise if load_keys.none? { |key| promise_for(key).pending? }
+
       reject_pending_promises(load_keys, err)
     end
 

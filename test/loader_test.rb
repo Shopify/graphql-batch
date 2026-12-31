@@ -63,6 +63,20 @@ class GraphQL::Batch::LoaderTest < Minitest::Test
     end
   end
 
+  class FailAfterFulfillLoader < GraphQL::Batch::Loader
+    def perform(keys)
+      keys.each { |key| fulfill(key, key) }
+      raise "after fulfillment"
+    end
+  end
+
+  class FailAfterPartialFulfillLoader < GraphQL::Batch::Loader
+    def perform(keys)
+      fulfill(keys.first, keys.first)
+      raise "after partial fulfillment"
+    end
+  end
+
   class KwargsGroupCountLoader < GraphQL::Batch::Loader
     def initialize(group, key: :id, preload: true, **conditions)
     end
@@ -239,6 +253,21 @@ class GraphQL::Batch::LoaderTest < Minitest::Test
     error_message = nil
     promise = ExplodingLoader.load([1]).then(nil, ->(err) { error_message = err.message } ).sync
     assert_equal 'perform failed', error_message
+  end
+
+  def test_loader_raises_after_fulfilling_all_promises
+    error = assert_raises(RuntimeError) { FailAfterFulfillLoader.load(:a).sync }
+    assert_equal "after fulfillment", error.message
+  end
+
+  def test_loader_rejects_pending_promises_after_partial_fulfillment
+    loader = FailAfterPartialFulfillLoader.for
+    fulfilled = loader.load(:a)
+    pending = loader.load(:b)
+
+    error = assert_raises(RuntimeError) { pending.sync }
+    assert_equal "after partial fulfillment", error.message
+    assert_equal :a, fulfilled.sync
   end
 
   def test_prime
